@@ -1,0 +1,174 @@
+import { packMeeting, unpackMeeting, summarizeLocal, extractActions } from "./vault.mjs";
+
+const $ = (id) => document.getElementById(id);
+const LOCAL_KEY = "meeting-notes-96:current";
+const DRIVE_QUEUE_KEY = "meeting-notes-96:drive-queue";
+
+function currentMeeting() {
+  return {
+    title: $("title").value.trim(),
+    notes: $("notes").value,
+    transcript: $("transcript").value,
+    summary: [...$("summary").children].map((li) => li.textContent),
+    actions: [...$("actions").children].map((li) => li.textContent),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function renderList(id, items) {
+  $(id).innerHTML = "";
+  for (const item of items) {
+    const li = document.createElement("li");
+    li.textContent = item;
+    $(id).appendChild(li);
+  }
+}
+
+let driveTimer = null;
+async function autoSave() {
+  const meeting = currentMeeting();
+  localStorage.setItem(LOCAL_KEY, JSON.stringify(meeting));
+  $("saveState").textContent = "Auto-saved on this device: " + new Date().toLocaleTimeString();
+  if ($("driveAuto").checked && $("passphrase").value) {
+    clearTimeout(driveTimer);
+    driveTimer = setTimeout(async () => {
+      try {
+        const blob = await packMeeting(meeting, $("passphrase").value);
+        localStorage.setItem(DRIVE_QUEUE_KEY, JSON.stringify({ queuedAt: new Date().toISOString(), blob }));
+        $("vaultState").textContent = "Encrypted Drive copy auto-saved on device, ready for Drive upload.";
+      } catch (e) {
+        $("vaultState").textContent = "Drive auto-save failed: " + e.message;
+      }
+    }, 1200);
+  }
+}
+
+function loadLocal() {
+  try {
+    const m = JSON.parse(localStorage.getItem(LOCAL_KEY) || "null");
+    if (!m) return;
+    $("title").value = m.title || "";
+    $("notes").value = m.notes || "";
+    $("transcript").value = m.transcript || "";
+    renderList("summary", m.summary || []);
+    renderList("actions", m.actions || []);
+    $("saveState").textContent = "Restored auto-saved meeting from this device.";
+  } catch {}
+}
+
+for (const id of ["title", "notes", "transcript"]) $(id).addEventListener("input", autoSave);
+$("driveAuto").addEventListener("change", autoSave);
+setInterval(autoSave, 30000);
+
+$("summaryBtn").addEventListener("click", () => {
+  const text = $("notes").value + "\n" + $("transcript").value;
+  renderList("summary", summarizeLocal(text));
+  renderList("actions", extractActions(text));
+  autoSave();
+});
+
+// Recording: device microphone only, with consent. No bot joins any call.
+let recorder = null;
+let chunks = [];
+$("recordBtn").addEventListener("click", async () => {
+  if (recorder && recorder.state === "recording") {
+    recorder.stop();
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    chunks = [];
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = (e) => chunks.push(e.data);
+    recorder.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      const url = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType }));
+      $("player").src = url;
+      $("player").hidden = false;
+      $("recordBtn").textContent = "Start recording";
+      $("recState").textContent = "Recording stopped. Audio stays on this device in this prototype.";
+      autoSave();
+    };
+    recorder.start();
+    $("recordBtn").textContent = "Stop recording";
+    $("recState").textContent = "Recording... make sure everyone consented.";
+  } catch (e) {
+    $("recState").textContent = "Microphone blocked: " + e.message;
+  }
+});
+
+// Live writing where the browser supports it. Honest limit: quality varies,
+// Urdu needs a supported browser/voice model; paste transcript always works.
+let recognition = null;
+$("transcribeBtn").addEventListener("click", () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    $("recState").textContent = "Live writing is not supported in this browser. Paste the transcript instead.";
+    return;
+  }
+  if (recognition) {
+    recognition.stop();
+    recognition = null;
+    $("transcribeBtn").textContent = "Start live writing";
+    return;
+  }
+  recognition = new SR();
+  recognition.lang = $("lang").value;
+  recognition.continuous = true;
+  recognition.interimResults = false;
+  recognition.onresult = (e) => {
+    for (const result of e.results) {
+      if (result.isFinal) $("transcript").value += result[0].transcript.trim() + "\n";
+    }
+    autoSave();
+  };
+  recognition.onerror = (e) => { $("recState").textContent = "Live writing error: " + e.error; };
+  recognition.start();
+  $("transcribeBtn").textContent = "Stop live writing";
+});
+
+$("exportBtn").addEventListener("click", async () => {
+  try {
+    const blob = await packMeeting(currentMeeting(), $("passphrase").value);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([blob], { type: "application/json" }));
+    a.download = "meeting-" + Date.now() + ".mn96";
+    a.click();
+    URL.revokeObjectURL(a.href);
+    $("vaultState").textContent = "Encrypted .mn96 exported. Upload it to your Google Drive; Drive cannot read it.";
+  } catch (e) {
+    $("vaultState").textContent = "Export failed: " + e.message;
+  }
+});
+
+$("importFile").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const m = await unpackMeeting(await file.text(), $("passphrase").value);
+    $("title").value = m.title || "";
+    $("notes").value = m.notes || "";
+    $("transcript").value = m.transcript || "";
+    renderList("summary", m.summary || []);
+    renderList("actions", m.actions || []);
+    autoSave();
+    $("vaultState").textContent = "Meeting opened with 96 approval.";
+  } catch {
+    $("vaultState").textContent = "Could not open: wrong 96 approval or damaged file.";
+  }
+});
+
+$("deleteBtn").addEventListener("click", () => {
+  if (!$("passphrase").value) {
+    $("vaultState").textContent = "Delete needs fresh 96 approval first.";
+    return;
+  }
+  localStorage.removeItem(LOCAL_KEY);
+  localStorage.removeItem(DRIVE_QUEUE_KEY);
+  $("title").value = $("notes").value = $("transcript").value = "";
+  renderList("summary", []);
+  renderList("actions", []);
+  $("vaultState").textContent = "Local meeting deleted after 96 approval.";
+});
+
+loadLocal();

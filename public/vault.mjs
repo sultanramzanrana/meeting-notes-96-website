@@ -1,0 +1,91 @@
+// Meeting Notes 96 — prototype vault pack/unpack.
+// Real MSR 4096 device+fingerprint key wrapping plugs in here later;
+// prototype gate uses a passphrase-derived key so the flow is testable.
+// A .mn96 blob contains ciphertext only: title, notes, transcript and
+// summary are inside the encrypted payload, never in the file name.
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+function b64(bytes) {
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s);
+}
+function unb64(str) {
+  const s = atob(str);
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+
+async function deriveKey(passphrase, salt) {
+  const base = await crypto.subtle.importKey("raw", enc.encode(passphrase), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt, iterations: 210000, hash: "SHA-256" },
+    base,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+export async function packMeeting(meeting, passphrase) {
+  if (!passphrase) throw new Error("96 approval required");
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveKey(passphrase, salt);
+  const plaintext = enc.encode(JSON.stringify(meeting));
+  const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plaintext));
+  return JSON.stringify({
+    format: "mn96",
+    version: 1,
+    salt: b64(salt),
+    iv: b64(iv),
+    data: b64(cipher),
+  });
+}
+
+export async function unpackMeeting(blobText, passphrase) {
+  const blob = JSON.parse(blobText);
+  if (blob.format !== "mn96") throw new Error("Not a Meeting Notes 96 file");
+  const key = await deriveKey(passphrase, unb64(blob.salt));
+  const plain = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: unb64(blob.iv) },
+    key,
+    unb64(blob.data)
+  );
+  return JSON.parse(dec.decode(plain));
+}
+
+export function summarizeLocal(text, maxSentences = 5) {
+  const sentences = (text || "")
+    .replace(/\s+/g, " ")
+    .split(/(?<=[.!?۔])\s+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 25);
+  if (sentences.length <= maxSentences) return sentences;
+  const freq = new Map();
+  for (const w of text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) || []) {
+    freq.set(w, (freq.get(w) || 0) + 1);
+  }
+  return sentences
+    .map((s, i) => ({
+      s,
+      i,
+      score: (s.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) || []).reduce((a, w) => a + (freq.get(w) || 0), 0),
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, maxSentences)
+    .sort((a, b) => a.i - b.i)
+    .map((x) => x.s);
+}
+
+export function extractActions(text) {
+  const markers = /\b(will|todo|action|deadline|karna|karenge|bhejna|check kar|follow up|next step)\b/i;
+  return (text || "")
+    .split(/\n|(?<=[.!?۔])\s+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 12 && markers.test(s))
+    .slice(0, 12);
+}

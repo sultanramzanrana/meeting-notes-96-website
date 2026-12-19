@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meeting Notes 96</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main>
+  <header class="card">
+    <h1>Meeting Notes 96</h1>
+    <p>Record with consent. Notes auto-save on this device first. Google Drive copy is 96-encrypted before upload, so Drive cannot read it.</p>
+    <p id="saveState" class="muted">Auto-save: ready</p>
+  </header>
+
+  <section class="card">
+    <label>Meeting title <input id="title" placeholder="Meeting title"></label>
+    <div class="row">
+      <button id="recordBtn" type="button">Start recording</button>
+      <button id="transcribeBtn" type="button">Start live writing</button>
+      <select id="lang" aria-label="Language">
+        <option value="en-US">English</option>
+        <option value="ur-PK">Urdu</option>
+      </select>
+    </div>
+    <p id="recState" class="muted">Recording needs everyone's consent. No bot joins the call.</p>
+    <audio id="player" controls hidden></audio>
+  </section>
+
+  <section class="card">
+    <label>Your notes <textarea id="notes" rows="6" placeholder="Write rough notes while listening..."></textarea></label>
+    <label>Transcript <textarea id="transcript" rows="8" placeholder="Live writing or paste transcript here..."></textarea></label>
+    <button id="summaryBtn" type="button">Make summary + action items</button>
+    <h2>Summary</h2>
+    <ul id="summary"></ul>
+    <h2>Action items</h2>
+    <ul id="actions"></ul>
+  </section>
+
+  <section class="card">
+    <h2>96 protection + Google Drive</h2>
+    <label>96 passphrase (prototype gate) <input id="passphrase" type="password" autocomplete="off" placeholder="Prototype only — real device + fingerprint later"></label>
+    <label class="check"><input id="driveAuto" type="checkbox"> Auto-save encrypted copy for Google Drive</label>
+    <p class="muted">Drive connection is not wired yet. Until then, auto-save keeps the encrypted .mn96 snapshot ready on this device, and Export downloads it for your Drive. Google would only ever see ciphertext, file size and timing.</p>
+    <div class="row">
+      <button id="exportBtn" type="button">Export encrypted .mn96</button>
+      <label class="fileBtn">Import .mn96 <input id="importFile" type="file" accept=".mn96,application/json" hidden></label>
+      <button id="deleteBtn" type="button">Delete local meeting</button>
+    </div>
+    <p id="vaultState" class="muted"></p>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
