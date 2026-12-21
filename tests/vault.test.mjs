@@ -35,4 +35,34 @@ const actions = extractActions(meeting.notes + "\n" + meeting.transcript);
 assert.ok(actions.some((a) => a.includes("will check")));
 pass++;
 
-console.log(`PASS ${pass}/6`);
+// count continues below
+
+import { extractDecisions } from "../public/vault.mjs";
+import { assertEncryptedBlob, uploadEncryptedToDrive } from "../public/drive.mjs";
+
+const decisions = extractDecisions("We decided the launch date is Monday. Random line here for length.");
+assert.ok(decisions.some((d) => d.includes("decided")));
+pass++;
+
+assert.throws(() => assertEncryptedBlob(JSON.stringify({ title: "plain notes" })));
+pass++;
+
+let uploadedBody = "";
+const saved = await uploadEncryptedToDrive({
+  accessToken: "test-token",
+  blobText: blob,
+  fetchFn: async (url, opts) => {
+    uploadedBody = opts.body;
+    assert.ok(url.includes("upload/drive/v3/files"));
+    assert.ok(!opts.body.includes("Secret Budget"), "plain title must never go to Drive");
+    return { ok: true, json: async () => ({ id: "drive1", name: "meeting-x.mn96" }) };
+  },
+});
+assert.equal(saved.id, "drive1");
+assert.ok(uploadedBody.includes("appDataFolder"));
+pass++;
+
+await assert.rejects(() => uploadEncryptedToDrive({ accessToken: "t", blobText: "plain secret notes" }));
+pass++;
+
+console.log(`PASS ${pass}/10`);
