@@ -1,6 +1,7 @@
 import { packMeeting, unpackMeeting, summarizeLocal, extractActions, extractDecisions } from "./vault.mjs";
 import { uploadEncryptedToDrive } from "./drive.mjs";
 import { requestFreshApproval } from "./approval.mjs";
+import { driveSignInReady, requestDriveToken } from "./google-auth.mjs";
 
 const $ = (id) => document.getElementById(id);
 const LOCAL_KEY = "meeting-notes-96:current";
@@ -135,10 +136,14 @@ $("transcribeBtn").addEventListener("click", () => {
 $("driveBtn").addEventListener("click", async () => {
   try {
     const blob = await packMeeting(currentMeeting(), $("passphrase").value);
-    const token = sessionStorage.getItem("meeting-notes-96:drive-token");
+    let token = sessionStorage.getItem("meeting-notes-96:drive-token");
+    if (!token && driveSignInReady()) {
+      token = await requestDriveToken();
+      sessionStorage.setItem("meeting-notes-96:drive-token", token);
+    }
     if (!token) {
       localStorage.setItem(DRIVE_QUEUE_KEY, JSON.stringify({ queuedAt: new Date().toISOString(), blob }));
-      $("vaultState").textContent = "Encrypted copy queued on this device. Live Drive upload needs Google OAuth client ID setup first.";
+      $("vaultState").textContent = "Encrypted copy queued on this device. Live Drive upload needs the free Google OAuth client ID first.";
       return;
     }
     const saved = await uploadEncryptedToDrive({ accessToken: token, blobText: blob });
