@@ -16,3 +16,4 @@ jobs:
       - run: node --check public/app.js && node --check public/vault.mjs
       - run: python3 tools/check_theme.py
       - run: node --check public/drive.mjs && node --check public/approval.mjs
+      - run: node --check public/config.mjs && node --check public/google-auth.mjs
