@@ -34,6 +34,8 @@
     <button id="summaryBtn" type="button">Make summary + action items</button>
     <h2>Summary</h2>
     <ul id="summary"></ul>
+    <h2>Decisions</h2>
+    <ul id="decisions"></ul>
     <h2>Action items</h2>
     <ul id="actions"></ul>
   </section>
@@ -42,8 +44,9 @@
     <h2>96 protection + Google Drive</h2>
     <label>96 passphrase (prototype gate) <input id="passphrase" type="password" autocomplete="off" placeholder="Prototype only — real device + fingerprint later"></label>
     <label class="check"><input id="driveAuto" type="checkbox"> Auto-save encrypted copy for Google Drive</label>
-    <p class="muted">Drive connection is not wired yet. Until then, auto-save keeps the encrypted .mn96 snapshot ready on this device, and Export downloads it for your Drive. Google would only ever see ciphertext, file size and timing.</p>
+    <p class="muted">Drive sync code is ready and only uploads encrypted .mn96 files to your Drive app folder. A Google OAuth client ID is still needed before live Drive sign-in. Until then, auto-save keeps the encrypted snapshot ready on this device, and Export downloads it for your Drive. Google would only ever see ciphertext, file size and timing.</p>
     <div class="row">
+      <button id="driveBtn" type="button">Save encrypted copy to Drive</button>
       <button id="exportBtn" type="button">Export encrypted .mn96</button>
       <label class="fileBtn">Import .mn96 <input id="importFile" type="file" accept=".mn96,application/json" hidden></label>
       <button id="deleteBtn" type="button">Delete local meeting</button>

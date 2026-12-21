@@ -1,4 +1,6 @@
-import { packMeeting, unpackMeeting, summarizeLocal, extractActions } from "./vault.mjs";
+import { packMeeting, unpackMeeting, summarizeLocal, extractActions, extractDecisions } from "./vault.mjs";
+import { uploadEncryptedToDrive } from "./drive.mjs";
+import { requestFreshApproval } from "./approval.mjs";
 
 const $ = (id) => document.getElementById(id);
 const LOCAL_KEY = "meeting-notes-96:current";
@@ -10,6 +12,7 @@ function currentMeeting() {
     notes: $("notes").value,
     transcript: $("transcript").value,
     summary: [...$("summary").children].map((li) => li.textContent),
+    decisions: [...$("decisions").children].map((li) => li.textContent),
     actions: [...$("actions").children].map((li) => li.textContent),
     updatedAt: new Date().toISOString(),
   };
@@ -51,6 +54,7 @@ function loadLocal() {
     $("notes").value = m.notes || "";
     $("transcript").value = m.transcript || "";
     renderList("summary", m.summary || []);
+    renderList("decisions", m.decisions || []);
     renderList("actions", m.actions || []);
     $("saveState").textContent = "Restored auto-saved meeting from this device.";
   } catch {}
@@ -63,6 +67,7 @@ setInterval(autoSave, 30000);
 $("summaryBtn").addEventListener("click", () => {
   const text = $("notes").value + "\n" + $("transcript").value;
   renderList("summary", summarizeLocal(text));
+  renderList("decisions", extractDecisions(text));
   renderList("actions", extractActions(text));
   autoSave();
 });
@@ -127,7 +132,28 @@ $("transcribeBtn").addEventListener("click", () => {
   $("transcribeBtn").textContent = "Stop live writing";
 });
 
+$("driveBtn").addEventListener("click", async () => {
+  try {
+    const blob = await packMeeting(currentMeeting(), $("passphrase").value);
+    const token = sessionStorage.getItem("meeting-notes-96:drive-token");
+    if (!token) {
+      localStorage.setItem(DRIVE_QUEUE_KEY, JSON.stringify({ queuedAt: new Date().toISOString(), blob }));
+      $("vaultState").textContent = "Encrypted copy queued on this device. Live Drive upload needs Google OAuth client ID setup first.";
+      return;
+    }
+    const saved = await uploadEncryptedToDrive({ accessToken: token, blobText: blob });
+    $("vaultState").textContent = "Encrypted copy saved to your Google Drive app folder: " + (saved.name || saved.id);
+  } catch (e) {
+    $("vaultState").textContent = "Drive save failed: " + e.message;
+  }
+});
+
 $("exportBtn").addEventListener("click", async () => {
+  const approval = await requestFreshApproval({ action: "export" });
+  if (!approval.ok && approval.method === "webauthn") {
+    $("vaultState").textContent = "Export stopped: fresh device approval was not given.";
+    return;
+  }
   try {
     const blob = await packMeeting(currentMeeting(), $("passphrase").value);
     const a = document.createElement("a");
@@ -150,6 +176,7 @@ $("importFile").addEventListener("change", async (e) => {
     $("notes").value = m.notes || "";
     $("transcript").value = m.transcript || "";
     renderList("summary", m.summary || []);
+    renderList("decisions", m.decisions || []);
     renderList("actions", m.actions || []);
     autoSave();
     $("vaultState").textContent = "Meeting opened with 96 approval.";
@@ -167,6 +194,7 @@ $("deleteBtn").addEventListener("click", () => {
   localStorage.removeItem(DRIVE_QUEUE_KEY);
   $("title").value = $("notes").value = $("transcript").value = "";
   renderList("summary", []);
+  renderList("decisions", []);
   renderList("actions", []);
   $("vaultState").textContent = "Local meeting deleted after 96 approval.";
 });

@@ -89,3 +89,12 @@ export function extractActions(text) {
     .filter((s) => s.length > 12 && markers.test(s))
     .slice(0, 12);
 }
+
+export function extractDecisions(text) {
+  const markers = /\b(decided|decision|agreed|approved|final|locked|tay|faisla|manzoor)\b/i;
+  return (text || "")
+    .split(/\n|(?<=[.!?۔])\s+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 12 && markers.test(s))
+    .slice(0, 12);
+}
