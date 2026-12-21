@@ -44,7 +44,7 @@
     <h2>96 protection + Google Drive</h2>
     <label>96 passphrase (prototype gate) <input id="passphrase" type="password" autocomplete="off" placeholder="Prototype only — real device + fingerprint later"></label>
     <label class="check"><input id="driveAuto" type="checkbox"> Auto-save encrypted copy for Google Drive</label>
-    <p class="muted">Drive sync code is ready and only uploads encrypted .mn96 files to your Drive app folder. A Google OAuth client ID is still needed before live Drive sign-in. Until then, auto-save keeps the encrypted snapshot ready on this device, and Export downloads it for your Drive. Google would only ever see ciphertext, file size and timing.</p>
+    <p class="muted">Drive sign-in is ready. Only encrypted .mn96 files upload to your Drive app folder, so Google cannot read your notes. Google would only see ciphertext, file size and timing.</p>
     <div class="row">
       <button id="driveBtn" type="button">Save encrypted copy to Drive</button>
       <button id="exportBtn" type="button">Export encrypted .mn96</button>
