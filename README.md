@@ -17,8 +17,10 @@ Inspired by the category only — no anarlog code, name, or design copied.
 ## Honest prototype limits
 - 96 gate is a passphrase prototype here. Real device + fingerprint key
   wrapping plugs into `public/vault.mjs` next.
-- Google Drive OAuth upload is not wired yet. Export downloads the encrypted
-  .mn96 for Drive; auto-save queues the encrypted snapshot on-device.
+- Drive sync code is built (app-folder upload/list, encrypted blobs only,
+  plain uploads refused in tests). Live Drive sign-in still needs a Google
+  OAuth client ID; until then auto-save queues the encrypted snapshot
+  on-device and Export downloads it for Drive.
 - Transcription quality depends on browser/device. Local Whisper-style
   transcription and AI summaries are later steps, free/local first.
 - Recording other people needs their consent and local law compliance.
@@ -28,4 +30,4 @@ No money / free tiers only. Core private, frontend public. Coder-first.
 GitHub planning board + Actions automation from the start.
 
 ## Test
-`node tests/vault.test.mjs`
+`node tests/vault.test.mjs && python3 tools/check_theme.py`
