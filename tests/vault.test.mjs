@@ -65,4 +65,11 @@ pass++;
 await assert.rejects(() => uploadEncryptedToDrive({ accessToken: "t", blobText: "plain secret notes" }));
 pass++;
 
-console.log(`PASS ${pass}/10`);
+// count continues below
+
+import { driveSignInReady } from "../public/google-auth.mjs";
+assert.equal(driveSignInReady(""), false);
+assert.equal(driveSignInReady("123-abc.apps.googleusercontent.com"), true);
+assert.equal(driveSignInReady("not-a-client-id"), false);
+pass++;
+console.log(`PASS ${pass}/11`);
