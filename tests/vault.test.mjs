@@ -73,7 +73,7 @@ assert.equal(driveSignInReady("123-abc.apps.googleusercontent.com"), true);
 assert.equal(driveSignInReady("not-a-client-id"), false);
 pass++;
 import { detectLanguage } from "../public/vault.mjs";
-import { validateAudioFile, planChunks, whisperLanguage } from "../public/transcribe.mjs";
+import { validateAudioFile, planChunks, whisperLanguage, consentGate } from "../public/transcribe.mjs";
 
 const urduText = "آج فیصلہ ہوا کہ لانچ پیر کو ہوگا۔ احمد ڈیمو چیک کرے گا اور رپورٹ بھیجنا اس کی ذمہ داری ہے۔";
 assert.ok(extractDecisions(urduText).some((d) => d.includes("فیصلہ")));
@@ -96,4 +96,7 @@ pass++;
 assert.equal(whisperLanguage("ur-PK"), "urdu");
 assert.equal(whisperLanguage("en-US"), "english");
 pass++;
-console.log(`PASS ${pass}/18`);
+assert.equal(consentGate(false).ok, false);
+assert.equal(consentGate(true).ok, true);
+pass++;
+console.log(`PASS ${pass}/19`);
