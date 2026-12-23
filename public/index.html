@@ -8,6 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <meta name="theme-color" content="#0b1220">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com https://cdn.jsdelivr.net; connect-src 'self' https://www.googleapis.com https://accounts.google.com https://cdn.jsdelivr.net https://huggingface.co https://*.hf.co; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; object-src 'none'; base-uri 'self'">
 <meta name="description" content="Meeting Notes 96: consent recording, on-device transcription, English and Urdu local summary, encrypted Google Drive copy. No bot joins the call.">
 </head>
 <body>
@@ -23,14 +24,14 @@
     <label>Meeting title <input id="title" placeholder="Meeting title"></label>
     <div class="row">
       <button id="recordBtn" type="button">Start recording</button>
-      <button id="transcribeBtn" type="button">Start live writing</button>
+      <button id="transcribeBtn" type="button">Start live writing (browser service)</button>
       <select id="lang" aria-label="Language">
         <option value="en-US">English</option>
         <option value="ur-PK">Urdu</option>
       </select>
     </div>
     <label class="check"><input id="consent" type="checkbox"> Everyone in this meeting agreed to recording and transcription. No bot joins the call, and audio stays on this device.</label>
-    <p id="recState" class="muted">Recording needs everyone's consent. No bot joins the call.</p>
+    <p id="recState" class="muted" role="status" aria-live="polite">Recording needs everyone's consent. No bot joins the call.</p>
     <audio id="player" controls hidden></audio>
     <div class="row">
       <label class="fileBtn">Choose audio file <input id="audioFile" type="file" accept="audio/*,video/mp4" hidden></label>
@@ -40,8 +41,8 @@
   </section>
 
   <section class="card">
-    <label>Your notes <textarea id="notes" rows="6" placeholder="Write rough notes while listening..."></textarea></label>
-    <label>Transcript <textarea id="transcript" rows="8" placeholder="Live writing or paste transcript here..."></textarea></label>
+    <label>Your notes <textarea id="notes" dir="auto" rows="6" placeholder="Write rough notes while listening..."></textarea></label>
+    <label>Transcript <textarea id="transcript" dir="auto" rows="8" placeholder="Live writing or paste transcript here..."></textarea></label>
     <button id="summaryBtn" type="button">Make summary + action items</button>
     <h2>Summary</h2>
     <ul id="summary"></ul>
@@ -53,7 +54,8 @@
 
   <section class="card">
     <h2>96 protection + Google Drive</h2>
-    <label>96 passphrase (prototype gate) <input id="passphrase" type="password" autocomplete="off" placeholder="Prototype only — real device + fingerprint later"></label>
+    <p id="authState" class="muted">One 96 login for every app. No separate Meeting Notes signup or passphrase.</p>
+    <div class="row"><button id="login96Btn" type="button">Sign in with 96</button></div>
     <label class="check"><input id="driveAuto" type="checkbox"> Auto-save encrypted copy for Google Drive</label>
     <p class="muted">Drive sign-in is ready. Only encrypted .mn96 files upload to your Drive app folder, so Google cannot read your notes. Google would only see ciphertext, file size and timing.</p>
     <div class="row">
@@ -64,7 +66,7 @@
       <button id="restoreBtn" type="button">Restore latest from Drive</button>
       <button id="deleteBtn" type="button">Delete local meeting</button>
     </div>
-    <p id="vaultState" class="muted"></p>
+    <p id="vaultState" class="muted" role="status" aria-live="polite"></p>
   </section>
 <footer class="card"><p class="muted">Meeting Notes 96 records only with consent. No bot joins the call. <a href="privacy.html">Privacy</a></p></footer>
 </main>

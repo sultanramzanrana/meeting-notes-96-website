@@ -6,13 +6,14 @@
 // live writing / paste transcript still work.
 
 export const WHISPER_MODEL = "Xenova/whisper-base";
-export const MAX_AUDIO_BYTES = 200 * 1024 * 1024;
+export const MAX_AUDIO_BYTES = 100 * 1024 * 1024;
+export const MAX_AUDIO_SECONDS = 2 * 60 * 60;
 export const CHUNK_SECONDS = 30;
 
 export function validateAudioFile(file) {
   if (!file) return { ok: false, reason: "Choose an audio file first." };
   if (file.size === 0) return { ok: false, reason: "That audio file is empty." };
-  if (file.size > MAX_AUDIO_BYTES) return { ok: false, reason: "Audio file is too large for on-device transcription (max 200 MB)." };
+  if (file.size > MAX_AUDIO_BYTES) return { ok: false, reason: "Audio file is too large for on-device transcription (max 100 MB)." };
   const type = file.type || "";
   const name = (file.name || "").toLowerCase();
   const known = type.startsWith("audio/") || type.startsWith("video/") ||
@@ -86,6 +87,7 @@ export async function transcribeOnDevice(file, uiLanguage, onStatus) {
   });
   onStatus?.("Decoding audio on this device...");
   const { samples, duration } = await decodeTo16kMono(file);
+  if (duration > MAX_AUDIO_SECONDS) throw new Error("Audio is longer than 2 hours. Split it into shorter parts for on-device transcription.");
   const chunks = planChunks(duration);
   onStatus?.(`Transcribing ${chunks.length} part(s) on this device. Audio does not leave the device.`);
   const result = await transcriber(samples, {

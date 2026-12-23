@@ -3,20 +3,45 @@ import { uploadEncryptedToDrive, restoreLatestFromDrive } from "./drive.mjs";
 import { requestFreshApproval } from "./approval.mjs";
 import { driveSignInReady, requestDriveToken } from "./google-auth.mjs";
 import { transcribeOnDevice, consentGate } from "./transcribe.mjs";
-import { verify96WithServer, gateDecision } from "./msr96.mjs";
-import { MSR96_VERIFY_URL } from "./config.mjs";
+import { approveWith96 } from "./msr96.mjs";
+import { MSR96_API_BASE, SHARED_96_AUTH_ORIGIN } from "./config.mjs";
+import { readSharedSession, keyMaterialFromSession, recordSharedAudit, sharedLoginUrl } from "./shared-96-auth.mjs";
+
+function sharedKey() {
+  return keyMaterialFromSession(readSharedSession(localStorage));
+}
+function refreshAuthState() {
+  const session = readSharedSession(localStorage);
+  $("authState").textContent = session
+    ? "Signed in with shared 96. Fresh approval is asked only for share, export and delete."
+    : "One 96 login for every app. No separate Meeting Notes signup or passphrase.";
+  $("login96Btn").hidden = Boolean(session);
+}
 
 async function require96(action) {
-  const localApproval = await requestFreshApproval({ action });
-  const serverResult = await verify96WithServer({ action, endpoint: MSR96_VERIFY_URL });
-  const decision = gateDecision({ serverResult, localApproval });
+  const session = readSharedSession(localStorage);
+  let decision;
+  if (session) {
+    // Signed in with the one 96 login: server approval, fail closed.
+    decision = await approveWith96({ action, username: session.userId,
+      apiBase: MSR96_API_BASE, storage: localStorage });
+  } else {
+    // Not signed in yet: local device confirmation only, said plainly.
+    // Never claim server approval happened.
+    const localApproval = await requestFreshApproval({ action });
+    decision = localApproval.ok
+      ? { ok: true, label: "Confirmed on this device. Sign in with 96 for full approval." }
+      : { ok: false, label: "That did not confirm. Nothing was changed." };
+  }
   if (!decision.ok) $("vaultState").textContent = decision.label;
+  recordSharedAudit(localStorage, { action, approved: decision.ok, label: decision.label });
   return decision;
 }
 
 const $ = (id) => document.getElementById(id);
 const LOCAL_KEY = "meeting-notes-96:current";
 const DRIVE_QUEUE_KEY = "meeting-notes-96:drive-queue";
+let driveToken = null; // memory only, never stored
 
 function currentMeeting() {
   return {
@@ -44,11 +69,11 @@ async function autoSave() {
   const meeting = currentMeeting();
   localStorage.setItem(LOCAL_KEY, JSON.stringify(meeting));
   $("saveState").textContent = "Auto-saved on this device: " + new Date().toLocaleTimeString();
-  if ($("driveAuto").checked && $("passphrase").value) {
+  if ($("driveAuto").checked && readSharedSession(localStorage)) {
     clearTimeout(driveTimer);
     driveTimer = setTimeout(async () => {
       try {
-        const blob = await packMeeting(meeting, $("passphrase").value);
+        const blob = await packMeeting(meeting, sharedKey());
         localStorage.setItem(DRIVE_QUEUE_KEY, JSON.stringify({ queuedAt: new Date().toISOString(), blob }));
         $("vaultState").textContent = "Encrypted Drive copy auto-saved on device, ready for Drive upload.";
       } catch (e) {
@@ -139,12 +164,13 @@ $("transcribeBtn").addEventListener("click", () => {
   recognition.continuous = true;
   recognition.interimResults = false;
   recognition.onresult = (e) => {
-    for (const result of e.results) {
+    for (let i = e.resultIndex; i < e.results.length; i++) { const result = e.results[i];
       if (result.isFinal) $("transcript").value += result[0].transcript.trim() + "\n";
     }
     autoSave();
   };
   recognition.onerror = (e) => { $("recState").textContent = "Live writing error: " + e.error; };
+  recognition.onend = () => { recognition = null; $("transcribeBtn").textContent = "Start live writing"; };
   recognition.start();
   $("transcribeBtn").textContent = "Stop live writing";
 });
@@ -172,11 +198,11 @@ $("whisperBtn").addEventListener("click", async () => {
 
 $("driveBtn").addEventListener("click", async () => {
   try {
-    const blob = await packMeeting(currentMeeting(), $("passphrase").value);
-    let token = sessionStorage.getItem("meeting-notes-96:drive-token");
+    const blob = await packMeeting(currentMeeting(), sharedKey());
+    let token = driveToken;
     if (!token && driveSignInReady()) {
       token = await requestDriveToken();
-      sessionStorage.setItem("meeting-notes-96:drive-token", token);
+      driveToken = token;
     }
     if (!token) {
       localStorage.setItem(DRIVE_QUEUE_KEY, JSON.stringify({ queuedAt: new Date().toISOString(), blob }));
@@ -194,7 +220,7 @@ $("exportBtn").addEventListener("click", async () => {
   const decision = await require96("export");
   if (!decision.ok) return;
   try {
-    const blob = await packMeeting(currentMeeting(), $("passphrase").value);
+    const blob = await packMeeting(currentMeeting(), sharedKey());
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([blob], { type: "application/json" }));
     a.download = "meeting-" + Date.now() + ".mn96";
@@ -210,7 +236,7 @@ $("importFile").addEventListener("change", async (e) => {
   const file = e.target.files[0];
   if (!file) return;
   try {
-    const m = await unpackMeeting(await file.text(), $("passphrase").value);
+    const m = await unpackMeeting(await file.text(), sharedKey());
     $("title").value = m.title || "";
     $("notes").value = m.notes || "";
     $("transcript").value = m.transcript || "";
@@ -225,8 +251,8 @@ $("importFile").addEventListener("change", async (e) => {
 });
 
 $("deleteBtn").addEventListener("click", async () => {
-  if (!$("passphrase").value) {
-    $("vaultState").textContent = "Delete needs fresh 96 approval first.";
+  if (!readSharedSession(localStorage)) {
+    $("vaultState").textContent = "Sign in once with 96 first. There is no separate Meeting Notes login.";
     return;
   }
   const decision = await require96("delete");
@@ -244,7 +270,7 @@ $("shareBtn").addEventListener("click", async () => {
   const decision = await require96("share");
   if (!decision.ok) return;
   try {
-    const blob = await packMeeting(currentMeeting(), $("passphrase").value);
+    const blob = await packMeeting(currentMeeting(), sharedKey());
     const file = new File([blob], "meeting-" + Date.now() + ".mn96", { type: "application/json" });
     if (navigator.canShare?.({ files: [file] })) {
       await navigator.share({ files: [file], title: "Meeting Notes 96 encrypted meeting" });
@@ -264,15 +290,15 @@ $("shareBtn").addEventListener("click", async () => {
 
 $("restoreBtn").addEventListener("click", async () => {
   try {
-    let token = sessionStorage.getItem("meeting-notes-96:drive-token");
+    let token = driveToken;
     if (!token && driveSignInReady()) {
       token = await requestDriveToken();
-      sessionStorage.setItem("meeting-notes-96:drive-token", token);
+      driveToken = token;
     }
     if (!token) { $("vaultState").textContent = "Drive sign-in is needed to restore."; return; }
     const restored = await restoreLatestFromDrive({ accessToken: token });
     if (!restored) { $("vaultState").textContent = "No encrypted meeting found in your Drive app folder."; return; }
-    const m = await unpackMeeting(restored.blobText, $("passphrase").value);
+    const m = await unpackMeeting(restored.blobText, sharedKey());
     $("title").value = m.title || "";
     $("notes").value = m.notes || "";
     $("transcript").value = m.transcript || "";
@@ -286,6 +312,15 @@ $("restoreBtn").addEventListener("click", async () => {
   }
 });
 
+$("login96Btn").addEventListener("click", () => {
+  const url = sharedLoginUrl(SHARED_96_AUTH_ORIGIN, location.href);
+  if (!url) {
+    $("authState").textContent = "Shared 96 login is being connected. No separate signup or passphrase will be asked here.";
+    return;
+  }
+  location.href = url;
+});
+refreshAuthState();
 loadLocal();
 
 // Installable app shell. Meeting data is never cached by the service worker.
