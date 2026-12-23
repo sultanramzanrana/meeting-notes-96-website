@@ -3,7 +3,7 @@
 const CACHE = "meeting-notes-96-v1";
 const SHELL = ["./", "index.html", "privacy.html", "styles.css", "app.js",
   "vault.mjs", "drive.mjs", "approval.mjs", "config.mjs", "google-auth.mjs",
-  "transcribe.mjs", "msr96.mjs", "shared-96-auth.mjs", "manifest.webmanifest", "icon.svg"];
+  "transcribe.mjs", "msr96.mjs", "shared-96-auth.mjs", "auth96.mjs", "manifest.webmanifest", "icon.svg"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
