@@ -99,4 +99,46 @@ pass++;
 assert.equal(consentGate(false).ok, false);
 assert.equal(consentGate(true).ok, true);
 pass++;
-console.log(`PASS ${pass}/19`);
+import { downloadEncryptedFromDrive, restoreLatestFromDrive } from "../public/drive.mjs";
+import { verify96WithServer, gateDecision } from "../public/msr96.mjs";
+
+const downloaded = await downloadEncryptedFromDrive({
+  accessToken: "test-token", fileId: "drive1",
+  fetchFn: async (url) => { assert.ok(url.includes("alt=media")); return { ok: true, text: async () => blob }; },
+});
+assert.equal((await unpackMeeting(downloaded, "correct-96-pass")).title, meeting.title);
+pass++;
+
+const restored = await restoreLatestFromDrive({
+  accessToken: "test-token",
+  fetchFn: async (url) => url.includes("alt=media")
+    ? { ok: true, text: async () => blob }
+    : { ok: true, json: async () => ({ files: [
+        { id: "old", name: "a.mn96", modifiedTime: "2026-12-20T00:00:00Z" },
+        { id: "new", name: "b.mn96", modifiedTime: "2026-12-23T00:00:00Z" },
+      ] }) },
+});
+assert.equal(restored.file.id, "new");
+pass++;
+
+await assert.rejects(() => downloadEncryptedFromDrive({
+  accessToken: "t", fileId: "x",
+  fetchFn: async () => ({ ok: true, text: async () => JSON.stringify({ title: "plain" }) }),
+}));
+pass++;
+
+assert.equal((await verify96WithServer({ action: "export", endpoint: "" })).method, "not-configured");
+pass++;
+const refused = await verify96WithServer({ action: "delete", endpoint: "https://example.invalid/verify",
+  fetchFn: async () => ({ ok: false, status: 403 }) });
+assert.equal(refused.ok, false);
+assert.equal(gateDecision({ serverResult: refused, localApproval: { ok: true, method: "webauthn" } }).ok, false);
+pass++;
+const approved = await verify96WithServer({ action: "share", endpoint: "https://example.invalid/verify",
+  fetchFn: async () => ({ ok: true, json: async () => ({ approved: true }) }) });
+assert.equal(gateDecision({ serverResult: approved, localApproval: null }).ok, true);
+pass++;
+assert.equal(gateDecision({ serverResult: { method: "not-configured" },
+  localApproval: { ok: false, method: "webauthn" } }).ok, false);
+pass++;
+console.log(`PASS ${pass}/26`);
