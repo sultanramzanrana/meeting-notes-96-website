@@ -31,3 +31,11 @@ GitHub planning board + Actions automation from the start.
 
 ## Test
 `node tests/vault.test.mjs && python3 tools/check_theme.py`
+
+## On-device transcription
+
+Record with consent or choose an audio file, then tap "Transcribe on this
+device". A free Whisper model runs in the browser; audio never leaves the
+device and no bot joins any call. First use downloads the model, then the
+browser caches it. Local summary, decisions and action items work in
+English, Roman Urdu and Urdu script.
