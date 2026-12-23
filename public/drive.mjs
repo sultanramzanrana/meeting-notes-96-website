@@ -52,3 +52,24 @@ export async function listEncryptedFromDrive({ accessToken, fetchFn = fetch }) {
   const data = await res.json();
   return data.files || [];
 }
+
+export async function downloadEncryptedFromDrive({ accessToken, fileId, fetchFn = fetch }) {
+  if (!accessToken) throw new Error("Google Drive sign-in required");
+  if (!fileId) throw new Error("Drive file id required");
+  const res = await fetchFn(
+    "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) + "?alt=media",
+    { headers: { Authorization: "Bearer " + accessToken } }
+  );
+  if (!res.ok) throw new Error("Drive download failed: " + res.status);
+  const text = await res.text();
+  assertEncryptedBlob(text);
+  return text;
+}
+
+export async function restoreLatestFromDrive({ accessToken, fetchFn = fetch }) {
+  const files = await listEncryptedFromDrive({ accessToken, fetchFn });
+  if (!files.length) return null;
+  const latest = [...files].sort((a, b) => String(b.modifiedTime || "").localeCompare(String(a.modifiedTime || "")))[0];
+  const blobText = await downloadEncryptedFromDrive({ accessToken, fileId: latest.id, fetchFn });
+  return { file: latest, blobText };
+}

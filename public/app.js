@@ -1,8 +1,18 @@
 import { packMeeting, unpackMeeting, summarizeLocal, extractActions, extractDecisions } from "./vault.mjs";
-import { uploadEncryptedToDrive } from "./drive.mjs";
+import { uploadEncryptedToDrive, restoreLatestFromDrive } from "./drive.mjs";
 import { requestFreshApproval } from "./approval.mjs";
 import { driveSignInReady, requestDriveToken } from "./google-auth.mjs";
 import { transcribeOnDevice, consentGate } from "./transcribe.mjs";
+import { verify96WithServer, gateDecision } from "./msr96.mjs";
+import { MSR96_VERIFY_URL } from "./config.mjs";
+
+async function require96(action) {
+  const localApproval = await requestFreshApproval({ action });
+  const serverResult = await verify96WithServer({ action, endpoint: MSR96_VERIFY_URL });
+  const decision = gateDecision({ serverResult, localApproval });
+  if (!decision.ok) $("vaultState").textContent = decision.label;
+  return decision;
+}
 
 const $ = (id) => document.getElementById(id);
 const LOCAL_KEY = "meeting-notes-96:current";
@@ -181,11 +191,8 @@ $("driveBtn").addEventListener("click", async () => {
 });
 
 $("exportBtn").addEventListener("click", async () => {
-  const approval = await requestFreshApproval({ action: "export" });
-  if (!approval.ok && approval.method === "webauthn") {
-    $("vaultState").textContent = "Export stopped: fresh device approval was not given.";
-    return;
-  }
+  const decision = await require96("export");
+  if (!decision.ok) return;
   try {
     const blob = await packMeeting(currentMeeting(), $("passphrase").value);
     const a = document.createElement("a");
@@ -217,11 +224,13 @@ $("importFile").addEventListener("change", async (e) => {
   }
 });
 
-$("deleteBtn").addEventListener("click", () => {
+$("deleteBtn").addEventListener("click", async () => {
   if (!$("passphrase").value) {
     $("vaultState").textContent = "Delete needs fresh 96 approval first.";
     return;
   }
+  const decision = await require96("delete");
+  if (!decision.ok) return;
   localStorage.removeItem(LOCAL_KEY);
   localStorage.removeItem(DRIVE_QUEUE_KEY);
   $("title").value = $("notes").value = $("transcript").value = "";
@@ -231,4 +240,68 @@ $("deleteBtn").addEventListener("click", () => {
   $("vaultState").textContent = "Local meeting deleted after 96 approval.";
 });
 
+$("shareBtn").addEventListener("click", async () => {
+  const decision = await require96("share");
+  if (!decision.ok) return;
+  try {
+    const blob = await packMeeting(currentMeeting(), $("passphrase").value);
+    const file = new File([blob], "meeting-" + Date.now() + ".mn96", { type: "application/json" });
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: "Meeting Notes 96 encrypted meeting" });
+      $("vaultState").textContent = "Encrypted .mn96 shared after fresh 96 approval. " + decision.label;
+    } else {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(file);
+      a.download = file.name;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      $("vaultState").textContent = "Share is not supported here, so the encrypted .mn96 was downloaded instead. " + decision.label;
+    }
+  } catch (e) {
+    $("vaultState").textContent = "Share failed: " + e.message;
+  }
+});
+
+$("restoreBtn").addEventListener("click", async () => {
+  try {
+    let token = sessionStorage.getItem("meeting-notes-96:drive-token");
+    if (!token && driveSignInReady()) {
+      token = await requestDriveToken();
+      sessionStorage.setItem("meeting-notes-96:drive-token", token);
+    }
+    if (!token) { $("vaultState").textContent = "Drive sign-in is needed to restore."; return; }
+    const restored = await restoreLatestFromDrive({ accessToken: token });
+    if (!restored) { $("vaultState").textContent = "No encrypted meeting found in your Drive app folder."; return; }
+    const m = await unpackMeeting(restored.blobText, $("passphrase").value);
+    $("title").value = m.title || "";
+    $("notes").value = m.notes || "";
+    $("transcript").value = m.transcript || "";
+    renderList("summary", m.summary || []);
+    renderList("decisions", m.decisions || []);
+    renderList("actions", m.actions || []);
+    autoSave();
+    $("vaultState").textContent = "Latest encrypted meeting restored from your Drive and opened with 96 approval.";
+  } catch (e) {
+    $("vaultState").textContent = "Restore failed: " + e.message;
+  }
+});
+
 loadLocal();
+
+// Installable app shell. Meeting data is never cached by the service worker.
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+let installPrompt = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  $("installBtn").hidden = false;
+});
+$("installBtn").addEventListener("click", async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+  installPrompt = null;
+  $("installBtn").hidden = true;
+});
