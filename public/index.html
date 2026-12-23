@@ -5,12 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Meeting Notes 96</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<meta name="theme-color" content="#0b1220">
+<meta name="description" content="Meeting Notes 96: consent recording, on-device transcription, English and Urdu local summary, encrypted Google Drive copy. No bot joins the call.">
 </head>
 <body>
 <main>
   <header class="card">
     <h1>Meeting Notes 96</h1>
     <p>Record with consent. Notes auto-save on this device first. Google Drive copy is 96-encrypted before upload, so Drive cannot read it.</p>
+    <div class="row"><button id="installBtn" type="button" hidden>Install app</button></div>
     <p id="saveState" class="muted">Auto-save: ready</p>
   </header>
 
@@ -55,10 +60,13 @@
       <button id="driveBtn" type="button">Save encrypted copy to Drive</button>
       <button id="exportBtn" type="button">Export encrypted .mn96</button>
       <label class="fileBtn">Import .mn96 <input id="importFile" type="file" accept=".mn96,application/json" hidden></label>
+      <button id="shareBtn" type="button">Share encrypted .mn96</button>
+      <button id="restoreBtn" type="button">Restore latest from Drive</button>
       <button id="deleteBtn" type="button">Delete local meeting</button>
     </div>
     <p id="vaultState" class="muted"></p>
   </section>
+<footer class="card"><p class="muted">Meeting Notes 96 records only with consent. No bot joins the call. <a href="privacy.html">Privacy</a></p></footer>
 </main>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script type="module" src="app.js"></script>

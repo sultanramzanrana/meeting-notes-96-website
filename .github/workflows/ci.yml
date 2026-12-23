@@ -18,3 +18,4 @@ jobs:
       - run: node --check public/drive.mjs && node --check public/approval.mjs
       - run: node --check public/config.mjs && node --check public/google-auth.mjs
       - run: node --check public/transcribe.mjs
+      - run: node --check public/msr96.mjs
