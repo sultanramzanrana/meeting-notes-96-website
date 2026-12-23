@@ -2,6 +2,7 @@ import { packMeeting, unpackMeeting, summarizeLocal, extractActions, extractDeci
 import { uploadEncryptedToDrive } from "./drive.mjs";
 import { requestFreshApproval } from "./approval.mjs";
 import { driveSignInReady, requestDriveToken } from "./google-auth.mjs";
+import { transcribeOnDevice } from "./transcribe.mjs";
 
 const $ = (id) => document.getElementById(id);
 const LOCAL_KEY = "meeting-notes-96:current";
@@ -76,6 +77,7 @@ $("summaryBtn").addEventListener("click", () => {
 // Recording: device microphone only, with consent. No bot joins any call.
 let recorder = null;
 let chunks = [];
+let lastRecording = null;
 $("recordBtn").addEventListener("click", async () => {
   if (recorder && recorder.state === "recording") {
     recorder.stop();
@@ -88,7 +90,9 @@ $("recordBtn").addEventListener("click", async () => {
     recorder.ondataavailable = (e) => chunks.push(e.data);
     recorder.onstop = () => {
       stream.getTracks().forEach((t) => t.stop());
-      const url = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType }));
+      lastRecording = new Blob(chunks, { type: recorder.mimeType });
+      lastRecording.name = "recording.webm";
+      const url = URL.createObjectURL(lastRecording);
       $("player").src = url;
       $("player").hidden = false;
       $("recordBtn").textContent = "Start recording";
@@ -131,6 +135,25 @@ $("transcribeBtn").addEventListener("click", () => {
   recognition.onerror = (e) => { $("recState").textContent = "Live writing error: " + e.error; };
   recognition.start();
   $("transcribeBtn").textContent = "Stop live writing";
+});
+
+$("whisperBtn").addEventListener("click", async () => {
+  const file = $("audioFile").files[0] || lastRecording;
+  if (!file) {
+    $("recState").textContent = "Record first or choose an audio file, then transcribe on this device.";
+    return;
+  }
+  $("whisperBtn").disabled = true;
+  try {
+    const { text } = await transcribeOnDevice(file, $("lang").value, (msg) => { $("recState").textContent = msg; });
+    $("transcript").value += ($("transcript").value ? "\n" : "") + text + "\n";
+    $("recState").textContent = "Transcription done on this device. Check it, then make the summary.";
+    autoSave();
+  } catch (e) {
+    $("recState").textContent = "On-device transcription could not finish: " + e.message + " Live writing or paste transcript still works.";
+  } finally {
+    $("whisperBtn").disabled = false;
+  }
 });
 
 $("driveBtn").addEventListener("click", async () => {

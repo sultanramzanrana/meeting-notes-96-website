@@ -63,7 +63,7 @@ export function summarizeLocal(text, maxSentences = 5) {
     .replace(/\s+/g, " ")
     .split(/(?<=[.!?۔])\s+/)
     .map((s) => s.trim())
-    .filter((s) => s.length > 25);
+    .filter((s) => s.length > 18);
   if (sentences.length <= maxSentences) return sentences;
   const freq = new Map();
   for (const w of text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) || []) {
@@ -81,20 +81,37 @@ export function summarizeLocal(text, maxSentences = 5) {
     .map((x) => x.s);
 }
 
-export function extractActions(text) {
-  const markers = /\b(will|todo|action|deadline|karna|karenge|bhejna|check kar|follow up|next step)\b/i;
+function splitSentences(text) {
+  const seen = new Set();
   return (text || "")
     .split(/\n|(?<=[.!?۔])\s+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 12 && markers.test(s))
-    .slice(0, 12);
+    .map((s) => s.replace(/\s+/g, " ").trim())
+    .filter((s) => {
+      if (s.length <= 12) return false;
+      const key = s.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
+
+// English, Roman Urdu and Urdu script markers, so a local summary works
+// in whichever language the meeting was written in.
+const ACTION_MARKERS = /(\b(will|todo|action|deadline|karna|karenge|bhejna|check kar|follow up|next step)\b|کرے گا|کریں گے|کرنا ہے|بھیجنا|چیک کر|اگلا قدم|ذمہ داری)/i;
+const DECISION_MARKERS = /(\b(decided|decision|agreed|approved|final|locked|tay|faisla|manzoor)\b|فیصلہ|طے ہوا|طے پایا|منظور|اتفاق ہوا|حتمی)/i;
+
+export function extractActions(text) {
+  return splitSentences(text).filter((s) => ACTION_MARKERS.test(s)).slice(0, 12);
 }
 
 export function extractDecisions(text) {
-  const markers = /\b(decided|decision|agreed|approved|final|locked|tay|faisla|manzoor)\b/i;
-  return (text || "")
-    .split(/\n|(?<=[.!?۔])\s+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 12 && markers.test(s))
-    .slice(0, 12);
+  return splitSentences(text).filter((s) => DECISION_MARKERS.test(s)).slice(0, 12);
+}
+
+export function detectLanguage(text) {
+  const urdu = ((text || "").match(/[\u0600-\u06FF]/g) || []).length;
+  const latin = ((text || "").match(/[A-Za-z]/g) || []).length;
+  if (urdu > 0 && urdu >= latin) return "ur";
+  if (urdu > 0) return "mixed";
+  return "en";
 }

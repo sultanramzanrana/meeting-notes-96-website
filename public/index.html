@@ -26,6 +26,11 @@
     </div>
     <p id="recState" class="muted">Recording needs everyone's consent. No bot joins the call.</p>
     <audio id="player" controls hidden></audio>
+    <div class="row">
+      <label class="fileBtn">Choose audio file <input id="audioFile" type="file" accept="audio/*,video/mp4" hidden></label>
+      <button id="whisperBtn" type="button">Transcribe on this device</button>
+    </div>
+    <p class="muted">On-device transcription: audio stays on this device. First use downloads the free model, then it is cached.</p>
   </section>
 
   <section class="card">
