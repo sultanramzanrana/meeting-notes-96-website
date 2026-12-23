@@ -100,7 +100,7 @@ assert.equal(consentGate(false).ok, false);
 assert.equal(consentGate(true).ok, true);
 pass++;
 import { downloadEncryptedFromDrive, restoreLatestFromDrive } from "../public/drive.mjs";
-import { verify96WithServer, gateDecision } from "../public/msr96.mjs";
+import { approveWith96 } from "../public/msr96.mjs";
 
 const downloaded = await downloadEncryptedFromDrive({
   accessToken: "test-token", fileId: "drive1",
@@ -127,18 +127,60 @@ await assert.rejects(() => downloadEncryptedFromDrive({
 }));
 pass++;
 
-assert.equal((await verify96WithServer({ action: "export", endpoint: "" })).method, "not-configured");
+// Shared Auth96 approval: explicit matching approval only, fail closed.
+const fakeCreds96 = { get: async () => ({ id: "cred", type: "public-key", response: {
+  clientDataJSON: new TextEncoder().encode("{}").buffer,
+  authenticatorData: new Uint8Array(37).buffer,
+  signature: new Uint8Array(64).buffer, userHandle: null } }) };
+const mock96 = (approved) => async (url, opts = {}) => {
+  const body = JSON.parse(opts.body || "{}");
+  if (url.endsWith("/api/fingerprint/auth/options")) return { ok: true,
+    json: async () => ({ challenge: btoa("1234567890123456"), rpId: "msr4096.com",
+      allowCredentials: [{ id: btoa("cred") }] }) };
+  if (url.endsWith("/api/fingerprint/auth/verify")) return { ok: true,
+    json: async () => ({ verified: true, gateToken: "gate-1" }) };
+  if (url.endsWith("/api/approval/app-approve")) { const now = Math.floor(Date.now() / 1000);
+    const token = Buffer.from(JSON.stringify({ product: body.app,
+      approval: "device+fingerprint", action: body.action, digest: body.digest,
+      approver: body.username, deviceBound: true, iat: now, exp: now + 120,
+      jti: "j".repeat(22) })).toString("base64url") + ".sig";
+    return { ok: true, json: async () => ({ approved, app: body.app,
+      action: body.action, digest: body.digest, approval_token: token }) }; }
+  return { ok: false, status: 404, json: async () => ({}) };
+};
+const ok96 = await approveWith96({ action: "share", username: "sultanramzan",
+  apiBase: "https://msr4096.com", fetchImpl: mock96(true), credentials: fakeCreds96 });
+assert.equal(ok96.ok, true);
 pass++;
-const refused = await verify96WithServer({ action: "delete", endpoint: "https://example.invalid/verify",
-  fetchFn: async () => ({ ok: false, status: 403 }) });
-assert.equal(refused.ok, false);
-assert.equal(gateDecision({ serverResult: refused, localApproval: { ok: true, method: "webauthn" } }).ok, false);
+const no96 = await approveWith96({ action: "delete", username: "sultanramzan",
+  apiBase: "https://msr4096.com", fetchImpl: mock96(false), credentials: fakeCreds96 });
+assert.equal(no96.ok, false);
+assert.equal(no96.label, "That did not confirm. Nothing was changed.");
 pass++;
-const approved = await verify96WithServer({ action: "share", endpoint: "https://example.invalid/verify",
-  fetchFn: async () => ({ ok: true, json: async () => ({ approved: true }) }) });
-assert.equal(gateDecision({ serverResult: approved, localApproval: null }).ok, true);
+const offline96 = await approveWith96({ action: "export", username: "sultanramzan",
+  apiBase: "https://msr4096.com", credentials: fakeCreds96,
+  fetchImpl: async () => { throw new Error("down"); } });
+assert.equal(offline96.ok, false);
 pass++;
-assert.equal(gateDecision({ serverResult: { method: "not-configured" },
-  localApproval: { ok: false, method: "webauthn" } }).ok, false);
+import { readSharedSession, keyMaterialFromSession, recordSharedAudit, sharedLoginUrl, SHARED_AUDIT_KEY } from "../public/shared-96-auth.mjs";
+const mem = new Map();
+const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+assert.equal(readSharedSession(storage), null);
+assert.throws(() => keyMaterialFromSession(null));
 pass++;
-console.log(`PASS ${pass}/26`);
+storage.setItem("shared96:session", JSON.stringify({ userId: "sultan", deviceCredentialId: "cred1" }));
+const session = readSharedSession(storage);
+assert.equal(keyMaterialFromSession(session), "shared96:sultan:cred1");
+const sharedBlob = await packMeeting(meeting, keyMaterialFromSession(session));
+assert.equal((await unpackMeeting(sharedBlob, keyMaterialFromSession(session))).title, meeting.title);
+pass++;
+recordSharedAudit(storage, { action: "export", approved: true });
+recordSharedAudit(storage, { action: "delete", approved: false });
+const audit = JSON.parse(storage.getItem(SHARED_AUDIT_KEY));
+assert.equal(audit.length, 2);
+assert.equal(audit[0].app, "meeting-notes-96");
+pass++;
+assert.equal(sharedLoginUrl("", "https://example.com/"), null);
+assert.ok(sharedLoginUrl("https://auth.example.com/", "https://example.com/app").includes("/login?return="));
+pass++;
+console.log(`PASS ${pass}/29`);
