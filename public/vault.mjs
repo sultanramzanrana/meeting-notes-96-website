@@ -73,7 +73,9 @@ export function summarizeLocal(text, maxSentences = 5) {
     .map((s, i) => ({
       s,
       i,
-      score: (s.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) || []).reduce((a, w) => a + (freq.get(w) || 0), 0),
+      score: (s.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) || []).reduce((a, w) => a + (freq.get(w) || 0), 0)
+        + (/(decided|agreed|approved|will|deadline|فیصلہ|طے|منظور|کرے گا|ذمہ داری)/i.test(s) ? 8 : 0)
+        + (i === 0 || i === sentences.length - 1 ? 2 : 0),
     }))
     .sort((a, b) => b.score - a.score)
     .slice(0, maxSentences)

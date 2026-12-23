@@ -5,7 +5,7 @@
 // caches it. If the model cannot load, the app says so plainly and
 // live writing / paste transcript still work.
 
-export const WHISPER_MODEL = "Xenova/whisper-tiny";
+export const WHISPER_MODEL = "Xenova/whisper-base";
 export const MAX_AUDIO_BYTES = 200 * 1024 * 1024;
 export const CHUNK_SECONDS = 30;
 
@@ -28,6 +28,12 @@ export function planChunks(durationSeconds) {
     chunks.push({ start, end: Math.min(start + CHUNK_SECONDS, durationSeconds) });
   }
   return chunks;
+}
+
+export function consentGate(consented) {
+  return consented
+    ? { ok: true }
+    : { ok: false, reason: "Recording needs everyone's consent first. Tick the consent box only after everyone agrees." };
 }
 
 export function whisperLanguage(uiLanguage) {

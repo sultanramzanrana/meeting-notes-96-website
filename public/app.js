@@ -2,7 +2,7 @@ import { packMeeting, unpackMeeting, summarizeLocal, extractActions, extractDeci
 import { uploadEncryptedToDrive } from "./drive.mjs";
 import { requestFreshApproval } from "./approval.mjs";
 import { driveSignInReady, requestDriveToken } from "./google-auth.mjs";
-import { transcribeOnDevice } from "./transcribe.mjs";
+import { transcribeOnDevice, consentGate } from "./transcribe.mjs";
 
 const $ = (id) => document.getElementById(id);
 const LOCAL_KEY = "meeting-notes-96:current";
@@ -83,6 +83,8 @@ $("recordBtn").addEventListener("click", async () => {
     recorder.stop();
     return;
   }
+  const gate = consentGate($("consent").checked);
+  if (!gate.ok) { $("recState").textContent = gate.reason; return; }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     chunks = [];
@@ -101,7 +103,7 @@ $("recordBtn").addEventListener("click", async () => {
     };
     recorder.start();
     $("recordBtn").textContent = "Stop recording";
-    $("recState").textContent = "Recording... make sure everyone consented.";
+    $("recState").textContent = "\u25CF Recording with consent. Tap Stop recording to end capture immediately.";
   } catch (e) {
     $("recState").textContent = "Microphone blocked: " + e.message;
   }
@@ -138,6 +140,8 @@ $("transcribeBtn").addEventListener("click", () => {
 });
 
 $("whisperBtn").addEventListener("click", async () => {
+  const gate = consentGate($("consent").checked);
+  if (!gate.ok) { $("recState").textContent = gate.reason; return; }
   const file = $("audioFile").files[0] || lastRecording;
   if (!file) {
     $("recState").textContent = "Record first or choose an audio file, then transcribe on this device.";
