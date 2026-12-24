@@ -46,9 +46,11 @@ let pipelinePromise = null;
 export async function loadWhisper(onProgress) {
   if (!pipelinePromise) {
     pipelinePromise = (async () => {
-      const mod = await import("https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2");
+      const mod = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2");
       mod.env.allowLocalModels = false;
       return mod.pipeline("automatic-speech-recognition", WHISPER_MODEL, {
+        dtype: "q8",
+        device: "wasm",
         progress_callback: onProgress,
       });
     })();
