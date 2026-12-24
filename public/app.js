@@ -182,20 +182,22 @@ $("transcribeBtn").addEventListener("click", () => {
 
 $("whisperBtn").addEventListener("click", async () => {
   const gate = consentGate($("consent").checked);
-  if (!gate.ok) { $("recState").textContent = gate.reason; return; }
+  if (!gate.ok) { $("whisperState").textContent = gate.reason; return; }
   const file = $("audioFile").files[0] || lastRecording;
   if (!file) {
-    $("recState").textContent = "Record first or choose an audio file, then transcribe on this device.";
+    $("whisperState").textContent = "Record first or choose an audio file, then transcribe on this device.";
     return;
   }
+  $("whisperState").textContent = "Transcription starting on this device...";
+  $("whisperState").scrollIntoView({ behavior: "smooth", block: "center" });
   $("whisperBtn").disabled = true;
   try {
-    const { text } = await transcribeOnDevice(file, $("lang").value, (msg) => { $("recState").textContent = msg; });
+    const { text } = await transcribeOnDevice(file, $("lang").value, (msg) => { $("whisperState").textContent = msg; });
     $("transcript").value += ($("transcript").value ? "\n" : "") + text + "\n";
-    $("recState").textContent = "Transcription done on this device. Check it, then make the summary.";
+    $("whisperState").textContent = "Transcription done on this device. Check it, then make the summary.";
     autoSave();
   } catch (e) {
-    $("recState").textContent = "On-device transcription could not finish: " + e.message + " Live writing or paste transcript still works.";
+    $("whisperState").textContent = "On-device transcription could not finish: " + e.message + " Live writing or paste transcript still works.";
   } finally {
     $("whisperBtn").disabled = false;
   }
