@@ -116,7 +116,7 @@ $("summaryBtn").addEventListener("click", () => {
 let recorder = null;
 let chunks = [];
 let lastRecording = null;
-$("recordBtn").addEventListener("click", async () => {
+$("recordBtn")?.addEventListener("click", async () => {
   if (recorder && recorder.state === "recording") {
     recorder.stop();
     return;
@@ -187,7 +187,7 @@ window.addEventListener("error", (e) => {
   const el = $("whisperState");
   if (el) el.textContent = "Error: " + (e.message || "unknown") + ". Screenshot this and send it.";
 });
-$("whisperBtn").addEventListener("click", async () => {
+$("whisperBtn")?.addEventListener("click", async () => {
   const gate = consentGate($("consent").checked);
   if (!gate.ok) { $("whisperState").textContent = gate.reason; return; }
   const file = $("audioFile").files[0] || lastRecording;

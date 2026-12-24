@@ -16,7 +16,7 @@
 <main>
   <header class="card">
     <h1>Meeting Notes 96</h1>
-    <p>Record with consent. Notes auto-save on this device first. Google Drive copy is 96-encrypted before upload, so Drive cannot read it.</p>
+    <p>Live notes with consent. Notes auto-save on this device first. Google Drive copy is 96-encrypted before upload, so Drive cannot read it.</p>
     <div class="row"><button id="installBtn" type="button" hidden>Install app</button></div>
     <p id="saveState" class="muted">Auto-save: ready</p>
   </header>
@@ -24,22 +24,14 @@
   <section class="card">
     <label>Meeting title <input id="title" placeholder="Meeting title"></label>
     <div class="row">
-      <button id="recordBtn" type="button">Start recording</button>
-      <button id="transcribeBtn" type="button">Start live writing (browser service)</button>
+      <button id="transcribeBtn" type="button">Start live notes</button>
       <select id="lang" aria-label="Language">
         <option value="ur-PK" selected>Urdu</option>
         <option value="en-US">English</option>
       </select>
     </div>
     <label class="check"><input id="consent" type="checkbox"> Everyone in this meeting agreed to recording and transcription. No bot joins the call, and audio stays on this device.</label>
-    <p id="recState" class="muted" role="status" aria-live="polite">Recording needs everyone's consent. No bot joins the call.</p>
-    <audio id="player" controls hidden></audio>
-    <div class="row">
-      <label class="fileBtn">Choose audio file <input id="audioFile" type="file" accept="audio/*,video/mp4" hidden></label>
-      <button id="whisperBtn" type="button">Transcribe on this device</button>
-    </div>
-    <p id="whisperState" class="muted" role="status" aria-live="polite"></p>
-    <p class="muted">On-device transcription: audio stays on this device. First use downloads the free model, then it is cached.</p>
+    <p id="recState" class="muted" role="status" aria-live="polite">Live notes need everyone's consent. No bot joins the call.</p>
   </section>
 
   <section class="card">
@@ -75,6 +67,6 @@
 <footer class="card"><p class="muted">Meeting Notes 96 records only with consent. No bot joins the call. <a href="privacy.html">Privacy</a> &middot; <a href="help.html">How it works</a></p></footer>
 </main>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script type="module" src="app.js?v=20261224g"></script>
+<script type="module" src="app.js?v=20261224j"></script>
 </body>
 </html>
