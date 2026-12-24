@@ -1,6 +1,6 @@
 // Meeting Notes 96 app shell cache. Meeting data is never cached here;
 // notes live in localStorage / encrypted .mn96 only.
-const CACHE = "meeting-notes-96-v1";
+const CACHE = "meeting-notes-96-v2";
 const SHELL = ["./", "index.html", "privacy.html", "styles.css", "app.js",
   "vault.mjs", "drive.mjs", "approval.mjs", "config.mjs", "google-auth.mjs",
   "transcribe.mjs", "msr96.mjs", "shared-96-auth.mjs", "auth96.mjs", "manifest.webmanifest", "icon.svg"];

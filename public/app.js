@@ -120,6 +120,11 @@ $("recordBtn").addEventListener("click", async () => {
   }
   const gate = consentGate($("consent").checked);
   if (!gate.ok) { $("recState").textContent = gate.reason; return; }
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    $("recState").textContent = "Recording is not supported in this browser. Choose an audio file instead, or open this page in Chrome.";
+    return;
+  }
+  $("recState").textContent = "Asking for microphone permission...";
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     chunks = [];
