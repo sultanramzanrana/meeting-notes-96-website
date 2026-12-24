@@ -192,7 +192,7 @@ $("whisperBtn").addEventListener("click", async () => {
     $("whisperState").textContent = "Record first or choose an audio file, then transcribe on this device.";
     return;
   }
-  $("whisperState").textContent = "Transcription starting on this device...";
+  $("whisperState").textContent = "Transcription starting on this device in " + ($("lang").value === "ur-PK" ? "Urdu" : "English") + "...";
   $("whisperState").scrollIntoView({ behavior: "smooth", block: "center" });
   $("whisperBtn").disabled = true;
   try {
