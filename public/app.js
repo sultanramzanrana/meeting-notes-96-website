@@ -106,6 +106,9 @@ $("summaryBtn").addEventListener("click", () => {
   renderList("summary", summarizeLocal(text));
   renderList("decisions", extractDecisions(text));
   renderList("actions", extractActions(text));
+  const used = new Set([...summarizeLocal(text), ...extractDecisions(text), ...extractActions(text)]);
+  const details = text.split(/[.!?\n]+/).map((x) => x.trim()).filter((x) => x.length > 25 && !used.has(x)).slice(0, 8);
+  renderList("details", details);
   autoSave();
 });
 
