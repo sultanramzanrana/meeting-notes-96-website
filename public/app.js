@@ -180,6 +180,10 @@ $("transcribeBtn").addEventListener("click", () => {
   $("transcribeBtn").textContent = "Stop live writing";
 });
 
+window.addEventListener("error", (e) => {
+  const el = $("whisperState");
+  if (el) el.textContent = "Error: " + (e.message || "unknown") + ". Screenshot this and send it.";
+});
 $("whisperBtn").addEventListener("click", async () => {
   const gate = consentGate($("consent").checked);
   if (!gate.ok) { $("whisperState").textContent = gate.reason; return; }
