@@ -20,6 +20,13 @@ if "<style" in html:
     problems.append("style block found in index.html")
 if 'name="viewport"' not in html:
     problems.append("phone viewport meta missing")
+# Fresh 96 approval fetch (share/export/delete) must not be CSP-blocked.
+if "connect-src" not in html or "https://msr4096.com" not in html:
+    problems.append("CSP connect-src missing https://msr4096.com (96 approval would be blocked)")
+# Live-notes-only UI: dead recording handlers/IDs must not return.
+for dead in ("recordBtn", "whisperBtn", "audioFile", "whisperState"):
+    if dead in html or dead in app:
+        problems.append(f"dead recording element {dead} present")
 
 button_ids = re.findall(r'<button[^>]+id="([^"]+)"', html)
 for bid in button_ids:

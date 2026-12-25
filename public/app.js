@@ -2,7 +2,7 @@ import { packMeeting, unpackMeeting, summarizeLocal, extractActions, extractDeci
 import { uploadEncryptedToDrive, restoreLatestFromDrive } from "./drive.mjs";
 import { requestFreshApproval } from "./approval.mjs";
 import { driveSignInReady, requestDriveToken } from "./google-auth.mjs";
-import { transcribeOnDevice, consentGate } from "./transcribe.mjs";
+import { consentGate } from "./transcribe.mjs";
 import { approveWith96 } from "./msr96.mjs";
 import { MSR96_API_BASE, SHARED_96_AUTH_ORIGIN } from "./config.mjs";
 import { readSharedSession, keyMaterialFromSession, recordSharedAudit, sharedLoginUrl } from "./shared-96-auth.mjs";
@@ -51,6 +51,7 @@ function currentMeeting() {
     summary: [...$("summary").children].map((li) => li.textContent),
     decisions: [...$("decisions").children].map((li) => li.textContent),
     actions: [...$("actions").children].map((li) => li.textContent),
+    details: [...$("details").children].map((li) => li.textContent),
     updatedAt: new Date().toISOString(),
   };
 }
@@ -93,6 +94,7 @@ function loadLocal() {
     renderList("summary", m.summary || []);
     renderList("decisions", m.decisions || []);
     renderList("actions", m.actions || []);
+    renderList("details", m.details || []);
     $("saveState").textContent = "Restored auto-saved meeting from this device.";
   } catch {}
 }
@@ -103,6 +105,7 @@ setInterval(autoSave, 30000);
 
 $("summaryBtn").addEventListener("click", () => {
   const text = $("notes").value + "\n" + $("transcript").value;
+  if (!text.trim()) { $("recState").textContent = "Write notes or add a transcript first, then make the summary."; return; }
   renderList("summary", summarizeLocal(text));
   renderList("decisions", extractDecisions(text));
   renderList("actions", extractActions(text));
@@ -112,59 +115,22 @@ $("summaryBtn").addEventListener("click", () => {
   autoSave();
 });
 
-// Recording: device microphone only, with consent. No bot joins any call.
-let recorder = null;
-let chunks = [];
-let lastRecording = null;
-$("recordBtn")?.addEventListener("click", async () => {
-  if (recorder && recorder.state === "recording") {
-    recorder.stop();
-    return;
-  }
-  const gate = consentGate($("consent").checked);
-  if (!gate.ok) { $("recState").textContent = gate.reason; return; }
-  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-    $("recState").textContent = "Recording is not supported in this browser. Choose an audio file instead, or open this page in Chrome.";
-    return;
-  }
-  $("recState").textContent = "Asking for microphone permission...";
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    chunks = [];
-    recorder = new MediaRecorder(stream);
-    recorder.ondataavailable = (e) => chunks.push(e.data);
-    recorder.onstop = () => {
-      stream.getTracks().forEach((t) => t.stop());
-      lastRecording = new Blob(chunks, { type: recorder.mimeType });
-      lastRecording.name = "recording.webm";
-      const url = URL.createObjectURL(lastRecording);
-      $("player").src = url;
-      $("player").hidden = false;
-      $("recordBtn").textContent = "Start recording";
-      $("recState").textContent = "Recording stopped. Audio stays on this device in this prototype.";
-      autoSave();
-    };
-    recorder.start();
-    $("recordBtn").textContent = "Stop recording";
-    $("recState").textContent = "\u25CF Recording with consent. Tap Stop recording to end capture immediately.";
-  } catch (e) {
-    $("recState").textContent = "Microphone blocked: " + e.message;
-  }
-});
-
 // Live writing where the browser supports it. Honest limit: quality varies,
 // Urdu needs a supported browser/voice model; paste transcript always works.
 let recognition = null;
 $("transcribeBtn").addEventListener("click", () => {
+  const gate = consentGate($("consent").checked);
+  if (!gate.ok && !recognition) { $("recState").textContent = gate.reason; return; }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
-    $("recState").textContent = "Live writing is not supported in this browser. Paste the transcript instead.";
+    $("recState").textContent = "Live notes are not supported in this browser. Paste the transcript instead, or open this page in Chrome.";
     return;
   }
   if (recognition) {
     recognition.stop();
     recognition = null;
-    $("transcribeBtn").textContent = "Start live writing";
+    $("transcribeBtn").textContent = "Start live notes";
+    $("recState").textContent = "Live notes stopped.";
     return;
   }
   recognition = new SR();
@@ -177,37 +143,11 @@ $("transcribeBtn").addEventListener("click", () => {
     }
     autoSave();
   };
-  recognition.onerror = (e) => { $("recState").textContent = "Live writing error: " + e.error; };
-  recognition.onend = () => { recognition = null; $("transcribeBtn").textContent = "Start live writing"; };
-  recognition.start();
-  $("transcribeBtn").textContent = "Stop live writing";
-});
-
-window.addEventListener("error", (e) => {
-  const el = $("whisperState");
-  if (el) el.textContent = "Error: " + (e.message || "unknown") + ". Screenshot this and send it.";
-});
-$("whisperBtn")?.addEventListener("click", async () => {
-  const gate = consentGate($("consent").checked);
-  if (!gate.ok) { $("whisperState").textContent = gate.reason; return; }
-  const file = $("audioFile").files[0] || lastRecording;
-  if (!file) {
-    $("whisperState").textContent = "Record first or choose an audio file, then transcribe on this device.";
-    return;
-  }
-  $("whisperState").textContent = "Transcription starting on this device in " + ($("lang").value === "ur-PK" ? "Urdu" : "English") + "...";
-  $("whisperState").scrollIntoView({ behavior: "smooth", block: "center" });
-  $("whisperBtn").disabled = true;
-  try {
-    const { text } = await transcribeOnDevice(file, $("lang").value, (msg) => { $("whisperState").textContent = msg; });
-    $("transcript").value += ($("transcript").value ? "\n" : "") + text + "\n";
-    $("whisperState").textContent = "Transcription done on this device. Check it, then make the summary.";
-    autoSave();
-  } catch (e) {
-    $("whisperState").textContent = "On-device transcription could not finish: " + e.message + " Live writing or paste transcript still works.";
-  } finally {
-    $("whisperBtn").disabled = false;
-  }
+  recognition.onerror = (e) => { $("recState").textContent = e.error === "not-allowed" ? "Microphone blocked. Allow microphone permission, then start live notes again." : "Live notes error: " + e.error; };
+  recognition.onend = () => { recognition = null; $("transcribeBtn").textContent = "Start live notes"; };
+  try { recognition.start(); } catch (e) { recognition = null; $("recState").textContent = "Live notes could not start: " + e.message; return; }
+  $("transcribeBtn").textContent = "Stop live notes";
+  $("recState").textContent = "Live notes on (" + ($("lang").value === "ur-PK" ? "Urdu" : "English") + "). Speak now. Browser speech service may process audio; no bot joins the call.";
 });
 
 $("driveBtn").addEventListener("click", async () => {
@@ -249,6 +189,8 @@ $("exportBtn").addEventListener("click", async () => {
 $("importFile").addEventListener("change", async (e) => {
   const file = e.target.files[0];
   if (!file) return;
+  const decision = await require96("import");
+  if (!decision.ok) { e.target.value = ""; return; }
   try {
     const m = await unpackMeeting(await file.text(), sharedKey());
     $("title").value = m.title || "";
@@ -257,8 +199,9 @@ $("importFile").addEventListener("change", async (e) => {
     renderList("summary", m.summary || []);
     renderList("decisions", m.decisions || []);
     renderList("actions", m.actions || []);
+    renderList("details", m.details || []);
     autoSave();
-    $("vaultState").textContent = "Meeting opened with 96 approval.";
+    $("vaultState").textContent = "Meeting opened after approval. " + decision.label;
   } catch {
     $("vaultState").textContent = "Could not open: wrong 96 approval or damaged file.";
   }
@@ -277,6 +220,7 @@ $("deleteBtn").addEventListener("click", async () => {
   renderList("summary", []);
   renderList("decisions", []);
   renderList("actions", []);
+  renderList("details", []);
   $("vaultState").textContent = "Local meeting deleted after 96 approval.";
 });
 
@@ -319,6 +263,7 @@ $("restoreBtn").addEventListener("click", async () => {
     renderList("summary", m.summary || []);
     renderList("decisions", m.decisions || []);
     renderList("actions", m.actions || []);
+    renderList("details", m.details || []);
     autoSave();
     $("vaultState").textContent = "Latest encrypted meeting restored from your Drive and opened with 96 approval.";
   } catch (e) {
