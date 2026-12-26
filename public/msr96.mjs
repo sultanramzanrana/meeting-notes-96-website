@@ -10,6 +10,9 @@ export async function approveWith96({ action, username, apiBase, storage = null,
     const client = createClient({ app: "meeting-notes-96", apiBase, username,
       storage, ...(fetchImpl ? { fetchImpl } : {}),
       ...(credentials ? { credentials } : {}) });
+    // Auth96 approve needs a live in-memory session on this client:
+    // prove device+fingerprint (signIn) first, then fresh approval.
+    if (!client.isSignedIn()) await client.signIn(username);
     await client.approve(action, target);
     return { ok: true, label: WORDING.approved };
   } catch {

@@ -16,6 +16,17 @@ export function readSharedSession(storage) {
   } catch { return null; }
 }
 
+// Sign out of the one 96 login on this device: remove the shared
+// session record so no app on this origin treats the person as
+// signed in, and write the sign-out to the shared audit trail.
+// Idempotent; returns true only when a session was present.
+export function clearSharedSession(storage) {
+  const had = readSharedSession(storage) !== null;
+  try { storage.removeItem(SHARED_SESSION_KEY); } catch {}
+  if (had) recordSharedAudit(storage, { action: "signout", approved: true });
+  return had;
+}
+
 export function keyMaterialFromSession(session) {
   if (!session?.userId || !session?.deviceCredentialId) {
     throw new Error("Sign in once with 96 first. There is no separate Meeting Notes login.");

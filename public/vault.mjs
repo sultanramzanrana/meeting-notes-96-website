@@ -1,8 +1,12 @@
 // Meeting Notes 96 — prototype vault pack/unpack.
+// There is NO separate Meeting Notes passphrase: callers pass key
+// material from the one shared 96 session (see shared-96-auth.mjs).
 // Real MSR 4096 device+fingerprint key wrapping plugs in here later;
-// prototype gate uses a passphrase-derived key so the flow is testable.
+// until then that key material is not a device-bound secret.
 // A .mn96 blob contains ciphertext only: title, notes, transcript and
 // summary are inside the encrypted payload, never in the file name.
+
+import { validateSealedEnvelope } from "./sealed96.mjs";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -19,8 +23,8 @@ function unb64(str) {
   return out;
 }
 
-async function deriveKey(passphrase, salt) {
-  const base = await crypto.subtle.importKey("raw", enc.encode(passphrase), "PBKDF2", false, ["deriveKey"]);
+async function deriveKey(keyMaterial, salt) {
+  const base = await crypto.subtle.importKey("raw", enc.encode(keyMaterial), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
     { name: "PBKDF2", salt, iterations: 210000, hash: "SHA-256" },
     base,
@@ -30,12 +34,26 @@ async function deriveKey(passphrase, salt) {
   );
 }
 
-export async function packMeeting(meeting, passphrase) {
-  if (!passphrase) throw new Error("96 approval required");
+// Protect96 sealed write gate for meeting-notes-96: exact envelope
+// only, validated fail-closed; this validator stores/reads nothing.
+export function validateSealedMeetingWrite(envelope) {
+  const v = validateSealedEnvelope(envelope, { product: "meeting-notes-96" });
+  return v.allowed ? { ok: true, sealed: true, stored: false }
+    : { ok: false, reason: "sealed_envelope_refused" };
+}
+
+export async function packMeeting(meeting, keyMaterial) {
+  if (!keyMaterial) throw new Error("96 approval required");
+  // A sealed envelope attached to a write must validate for this exact
+  // product or the pack refuses; it is never packed into the payload.
+  if (meeting?.sealedEnvelope !== undefined &&
+      !validateSealedMeetingWrite(meeting.sealedEnvelope).ok)
+    throw new Error("sealed_envelope_refused");
+  const { sealedEnvelope: _sealed, ...payload } = meeting ?? {};
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await deriveKey(passphrase, salt);
-  const plaintext = enc.encode(JSON.stringify(meeting));
+  const key = await deriveKey(keyMaterial, salt);
+  const plaintext = enc.encode(JSON.stringify(payload));
   const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plaintext));
   return JSON.stringify({
     format: "mn96",
@@ -46,10 +64,10 @@ export async function packMeeting(meeting, passphrase) {
   });
 }
 
-export async function unpackMeeting(blobText, passphrase) {
+export async function unpackMeeting(blobText, keyMaterial) {
   const blob = JSON.parse(blobText);
   if (blob.format !== "mn96") throw new Error("Not a Meeting Notes 96 file");
-  const key = await deriveKey(passphrase, unb64(blob.salt));
+  const key = await deriveKey(keyMaterial, unb64(blob.salt));
   const plain = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv: unb64(blob.iv) },
     key,

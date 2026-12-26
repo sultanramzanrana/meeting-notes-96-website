@@ -5,7 +5,9 @@ import { driveSignInReady, requestDriveToken } from "./google-auth.mjs";
 import { consentGate } from "./transcribe.mjs";
 import { approveWith96 } from "./msr96.mjs";
 import { MSR96_API_BASE, SHARED_96_AUTH_ORIGIN } from "./config.mjs";
-import { readSharedSession, keyMaterialFromSession, recordSharedAudit, sharedLoginUrl } from "./shared-96-auth.mjs";
+import { readSharedSession, clearSharedSession, keyMaterialFromSession, recordSharedAudit, sharedLoginUrl } from "./shared-96-auth.mjs";
+import { createClient as createAuth96Client } from "./auth96.mjs";
+import { sealAutosave, openAutosave, parseAutosave, getOrCreateDeviceKey } from "./autosave.mjs";
 
 function sharedKey() {
   return keyMaterialFromSession(readSharedSession(localStorage));
@@ -13,13 +15,42 @@ function sharedKey() {
 function refreshAuthState() {
   const session = readSharedSession(localStorage);
   $("authState").textContent = session
-    ? "Signed in with shared 96. Fresh approval is asked only for share, export and delete."
+    ? "Signed in with shared 96. Fresh approval is asked only for share, export, import and delete."
     : "One 96 login for every app. No separate Meeting Notes signup or passphrase.";
   $("login96Btn").hidden = Boolean(session);
+  $("signOut96Btn").hidden = !session;
+}
+
+// Sign out always works locally, even offline: clear the shared
+// session record, drop the in-memory Drive token, then tell Auth96
+// on a best-effort basis. Nothing here can trap the person signed in.
+async function signOut96() {
+  const session = readSharedSession(localStorage);
+  clearSharedSession(localStorage);
+  driveToken = null;
+  if (session?.userId) {
+    try {
+      const client = createAuth96Client({ app: "meeting-notes-96",
+        apiBase: MSR96_API_BASE, username: session.userId,
+        storage: localStorage });
+      await client.signOut();
+    } catch { /* local sign-out already done */ }
+  }
+  refreshAuthState();
+  $("vaultState").textContent = "You are signed out.";
 }
 
 async function require96(action) {
   const session = readSharedSession(localStorage);
+  // Encrypted export/share/import need shared-96 key material, so with
+  // no session they cannot succeed: say so before any approval prompt
+  // instead of prompting first and failing on the key afterwards.
+  if (!session && ["export", "share", "import"].includes(action)) {
+    const label = "Sign in once with 96 first. There is no separate Meeting Notes login or passphrase.";
+    $("vaultState").textContent = label;
+    recordSharedAudit(localStorage, { action, approved: false, label });
+    return { ok: false, label };
+  }
   let decision;
   if (session) {
     // Signed in with the one 96 login: server approval, fail closed.
@@ -57,7 +88,7 @@ function currentMeeting() {
 }
 
 function renderList(id, items) {
-  $(id).innerHTML = "";
+  $(id).replaceChildren();
   for (const item of items) {
     const li = document.createElement("li");
     li.textContent = item;
@@ -66,10 +97,30 @@ function renderList(id, items) {
 }
 
 let driveTimer = null;
+let autosaveKeyPromise = null;
+let autosaveSeq = 0;
+function autosaveKey() {
+  if (!autosaveKeyPromise) autosaveKeyPromise = getOrCreateDeviceKey();
+  return autosaveKeyPromise;
+}
 async function autoSave() {
   const meeting = currentMeeting();
-  localStorage.setItem(LOCAL_KEY, JSON.stringify(meeting));
-  $("saveState").textContent = "Auto-saved on this device: " + new Date().toLocaleTimeString();
+  const seq = ++autosaveSeq;
+  try {
+    // Sealed at rest with a non-extractable device key; the meeting is
+    // never written to localStorage as plaintext, and there is no
+    // plaintext fallback if sealing is unavailable.
+    const sealed = await sealAutosave(meeting, await autosaveKey());
+    if (seq === autosaveSeq) {
+      localStorage.setItem(LOCAL_KEY, sealed);
+      $("saveState").textContent = "Auto-saved sealed on this device: " + new Date().toLocaleTimeString();
+    }
+  } catch {
+    autosaveKeyPromise = null;
+    if (seq === autosaveSeq) {
+      $("saveState").textContent = "Auto-save could not seal on this device, so nothing was saved in plain text. Export an encrypted copy instead.";
+    }
+  }
   if ($("driveAuto").checked && readSharedSession(localStorage)) {
     clearTimeout(driveTimer);
     driveTimer = setTimeout(async () => {
@@ -84,19 +135,41 @@ async function autoSave() {
   }
 }
 
-function loadLocal() {
+function fillMeeting(m) {
+  $("title").value = m.title || "";
+  $("notes").value = m.notes || "";
+  $("transcript").value = m.transcript || "";
+  renderList("summary", m.summary || []);
+  renderList("decisions", m.decisions || []);
+  renderList("actions", m.actions || []);
+  renderList("details", m.details || []);
+}
+
+async function loadLocal() {
+  const stored = localStorage.getItem(LOCAL_KEY);
+  const parsed = parseAutosave(stored);
+  if (parsed.kind === "empty") return;
+  if (parsed.kind === "invalid") {
+    // Never overwrite a save we cannot read; it may still be recoverable.
+    $("saveState").textContent = "A saved meeting on this device could not be read, so it was left untouched.";
+    return;
+  }
   try {
-    const m = JSON.parse(localStorage.getItem(LOCAL_KEY) || "null");
-    if (!m) return;
-    $("title").value = m.title || "";
-    $("notes").value = m.notes || "";
-    $("transcript").value = m.transcript || "";
-    renderList("summary", m.summary || []);
-    renderList("decisions", m.decisions || []);
-    renderList("actions", m.actions || []);
-    renderList("details", m.details || []);
-    $("saveState").textContent = "Restored auto-saved meeting from this device.";
-  } catch {}
+    const m = parsed.kind === "legacy"
+      ? parsed.meeting
+      : await openAutosave(stored, await autosaveKey());
+    fillMeeting(m);
+    if (parsed.kind === "legacy") {
+      // Older versions saved plain text: re-seal now so the plaintext
+      // copy is replaced, not kept.
+      await autoSave();
+      $("saveState").textContent = "Restored your meeting and sealed the auto-save on this device.";
+    } else {
+      $("saveState").textContent = "Restored sealed auto-saved meeting from this device.";
+    }
+  } catch {
+    $("saveState").textContent = "The sealed auto-save on this device could not be opened here, so it was left untouched.";
+  }
 }
 
 for (const id of ["title", "notes", "transcript"]) $(id).addEventListener("input", autoSave);
@@ -247,6 +320,9 @@ $("shareBtn").addEventListener("click", async () => {
 });
 
 $("restoreBtn").addEventListener("click", async () => {
+  // Restoring opens an encrypted meeting: same fresh approval as import.
+  const decision = await require96("import");
+  if (!decision.ok) return;
   try {
     let token = driveToken;
     if (!token && driveSignInReady()) {
@@ -265,7 +341,7 @@ $("restoreBtn").addEventListener("click", async () => {
     renderList("actions", m.actions || []);
     renderList("details", m.details || []);
     autoSave();
-    $("vaultState").textContent = "Latest encrypted meeting restored from your Drive and opened with 96 approval.";
+    $("vaultState").textContent = "Latest encrypted meeting restored from your Drive and opened after approval. " + decision.label;
   } catch (e) {
     $("vaultState").textContent = "Restore failed: " + e.message;
   }
@@ -279,6 +355,7 @@ $("login96Btn").addEventListener("click", () => {
   }
   location.href = url;
 });
+$("signOut96Btn").addEventListener("click", signOut96);
 refreshAuthState();
 loadLocal();
 

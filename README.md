@@ -7,7 +7,9 @@ Inspired by the category only — no anarlog code, name, or design copied.
 - Live notes only, with consent. No recording, no bot joins the call.
 - Live writing where the browser supports it (English/Urdu option), or paste a transcript.
 - Rough notes + transcript -> local summary + action items.
-- Auto-save on the device first, always.
+- Auto-save sealed on the device first, always: AES-GCM ciphertext in
+  localStorage under a non-extractable device key in IndexedDB, never
+  plaintext. Older plaintext saves load once and are re-sealed.
 - Google Drive save option: every file is 96-encrypted on the device before
   upload (.mn96 ciphertext), so Google Drive cannot read title, notes,
   transcript, or summary. Drive only sees file size, count, and timing.
@@ -15,8 +17,11 @@ Inspired by the category only — no anarlog code, name, or design copied.
 - Share/export/delete need fresh 96 approval.
 
 ## Honest prototype limits
-- 96 gate is a passphrase prototype here. Real device + fingerprint key
-  wrapping plugs into `public/vault.mjs` next.
+- No separate Meeting Notes passphrase: encryption key material comes
+  from the one shared 96 session (`public/shared-96-auth.mjs`). That
+  material is not yet a device-bound secret — real device + fingerprint
+  key wrapping plugs into `public/vault.mjs` next, and is a production
+  gate.
 - Drive sync code is built (app-folder upload/list, encrypted blobs only,
   plain uploads refused in tests) and a Google OAuth client ID is
   configured in `public/config.mjs` (public value, not a secret). The
@@ -32,7 +37,7 @@ No money / free tiers only. Core private, frontend public. Coder-first.
 GitHub planning board + Actions automation from the start.
 
 ## Test
-`node tests/vault.test.mjs && python3 tools/check_theme.py`
+`node tests/vault.test.mjs && node tests/autosave.test.mjs && node --test tests/entrypoint96.test.mjs tests/auth-signout.test.mjs && node test_protect96_wiring.mjs && python3 tools/check_theme.py`
 
 ## Transcription status
 

@@ -7,6 +7,12 @@ import sys
 root = pathlib.Path(__file__).resolve().parents[1]
 html = (root / "public/index.html").read_text()
 app = (root / "public/app.js").read_text()
+# Handlers may live in a sibling module loaded by index.html
+# (e.g. vault-link.mjs wires #vaultLinkDownload), so scan them all.
+handlers = "\n".join(
+    p.read_text() for p in sorted((root / "public").glob("*.js"))
+    ) + "\n" + "\n".join(
+    p.read_text() for p in sorted((root / "public").glob("*.mjs")))
 css_files = sorted((root / "public").glob("*.css"))
 problems = []
 
@@ -30,8 +36,8 @@ for dead in ("recordBtn", "whisperBtn", "audioFile", "whisperState"):
 
 button_ids = re.findall(r'<button[^>]+id="([^"]+)"', html)
 for bid in button_ids:
-    if f'$("{bid}")' not in app and f"getElementById(\"{bid}\")" not in app:
-        problems.append(f"button #{bid} has no handler in app.js")
+    if f'$("{bid}")' not in handlers and f"getElementById(\"{bid}\")" not in handlers:
+        problems.append(f"button #{bid} has no handler in public scripts")
 
 if problems:
     print("FAIL theme/button check:")
